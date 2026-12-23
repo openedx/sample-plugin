@@ -89,6 +89,14 @@
       enabled: false,
     },
     {
+      // The Python version in the workflows follows the one that Open edX
+      // supports, not the newest release.
+      description: 'Move to a new Python version by hand',
+      matchManagers: ['github-actions'],
+      matchDepNames: ['python'],
+      enabled: false,
+    },
+    {
       // These track the shared workflows on their default branch.
       description: 'Leave the openedx shared workflows on master',
       matchManagers: ['github-actions'],
