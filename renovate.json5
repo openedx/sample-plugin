@@ -1,0 +1,99 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+
+  extends: [
+    'config:recommended',             // Dependency dashboard, monorepo grouping, sane PR limits
+    'schedule:weekly',                // Only open new PRs once a week
+    'helpers:pinGitHubActionDigests', // Pin actions to a commit SHA with the version in a comment
+  ],
+
+  timezone: 'America/New_York',
+
+  // backend-plugin-sample (pep621 covers uv.lock), both npm packages and their
+  // .nvmrc files, and the workflows.
+  enabledManagers: ['pep621', 'npm', 'nvm', 'github-actions'],
+
+  // Cooling-off period for new releases.
+  // Keep in sync with `exclude-newer` in backend-plugin-sample/pyproject.toml
+  // and `min-release-age` in the two .npmrc files. Those are what enforce it
+  // for transitive dependencies; this keeps Renovate from proposing a version
+  // that uv or npm would then refuse.
+  minimumReleaseAge: '7 days',
+
+  // The version ranges here are open on purpose (`>=0`, `*`), so a new release
+  // is already in range. Bump the lock file and leave the range alone.
+  rangeStrategy: 'update-lockfile',
+
+  // python-semantic-release cuts a release on `fix` and `build` commits. A
+  // lock file bump changes nothing that we publish, so those are `chore`.
+  semanticCommits: 'enabled',
+  semanticCommitType: 'chore',
+  semanticCommitScope: 'deps',
+
+  // Refresh transitive dependencies, which don't get their own PRs.
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ['before 4am on the first day of the month'],
+  },
+
+  packageRules: [
+    {
+      // config:recommended uses `fix` for runtime dependencies. See above.
+      description: 'Do not cut a release for a lock file bump',
+      matchPackageNames: ['*'],
+      semanticCommitType: 'chore',
+    },
+    {
+      // We do want a release when the build and release workflows change, so
+      // that they get exercised. See `patch_tags` in
+      // backend-plugin-sample/pyproject.toml.
+      description: 'Cut a release for a GitHub Actions bump',
+      matchManagers: ['github-actions'],
+      semanticCommitType: 'build',
+    },
+    {
+      // The Django versions are the test matrix: the `test` and `django60`
+      // groups are each capped at one major version, and `uv_constraints` in
+      // backend-plugin-sample/pyproject.toml caps the whole resolution.
+      // Moving to a new major is a deliberate change to all three.
+      description: 'Add new Django major versions by hand',
+      matchManagers: ['pep621'],
+      matchPackageNames: ['django'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
+      // Renovate reads one locked version per package, and uv.lock has two for
+      // Django, so it takes this group for 5.2 and tries to loosen the range.
+      // The other Django entries still get updates, and `uv lock` moves both
+      // locked versions when one of them does.
+      description: 'Skip the django60 group',
+      matchManagers: ['pep621'],
+      matchPackageNames: ['django'],
+      matchCurrentValue: '/^>=6/',
+      enabled: false,
+    },
+    {
+      // paragon, frontend-platform and frontend-build only support React 18.
+      description: 'Stay on the React major version that the Open edX packages support',
+      matchManagers: ['npm'],
+      matchPackageNames: ['react'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
+      // The Node version follows the rest of the Open edX frontends.
+      description: 'Move to a new Node major version by hand',
+      matchManagers: ['nvm'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    {
+      // These track the shared workflows on their default branch.
+      description: 'Leave the openedx shared workflows on master',
+      matchManagers: ['github-actions'],
+      matchPackageNames: ['openedx/.github'],
+      pinDigests: false,
+    },
+  ],
+}
